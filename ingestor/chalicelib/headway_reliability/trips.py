@@ -6,6 +6,10 @@ the stop's shortfall is max(0, scheduled - trains). Each line direction takes th
 share dropped, so one stop missing a day's data can't move it, out of the trips scheduled through a
 typical stop. Green Line branches count only at stops their branch serves alone, since a trunk stop
 can't say which branch a train was.
+
+Trips delivered take the median stop's trains over trips scheduled the same way, so extra trains
+can carry them past the schedule. Trips dropped can't go below zero at a stop, so extra trains in
+one place don't make up for missing ones in another.
 """
 
 from statistics import median
@@ -26,7 +30,7 @@ BRANCHED_LINES = {"line-green"}
 # A direction needs this share of its stops to have both a schedule and a day's events.
 MIN_STOP_SHARE = 0.5
 
-TRIP_FIELDS = ["scheduled_trips", "dropped_trips"]
+TRIP_FIELDS = ["scheduled_trips", "dropped_trips", "delivered_trips"]
 
 # One vehicle's events at a stop closer together than this are one visit. Green Line trains often
 # change trip ids at a stop, which would otherwise count one train twice.
@@ -67,9 +71,9 @@ def _groups(line: str, stops: list[str], scheduled: Scheduled) -> list[dict[str,
 def line_trip_counts(
     line: str, stops_by_direction: dict[str, list[str]], scheduled: Scheduled, trains: dict[str, int | None]
 ) -> dict[str, int] | None:
-    """{scheduled_trips, dropped_trips} for one line on one day. `trains` is None for a stop with no
-    events that day. None if any direction or branch lacks enough stops to judge."""
-    scheduled_total = dropped_total = 0.0
+    """{scheduled_trips, dropped_trips, delivered_trips} for one line on one day. `trains` is None for
+    a stop with no events that day. None if any direction or branch lacks enough stops to judge."""
+    scheduled_total = dropped_total = delivered_total = 0.0
     for stops in stops_by_direction.values():
         for group in _groups(line, stops, scheduled):
             if not group:
@@ -80,6 +84,11 @@ def line_trip_counts(
             typical = median(n for n, _ in seen)
             scheduled_total += typical
             dropped_total += typical * median(max(0, n - ran) / n for n, ran in seen)
+            delivered_total += typical * median(ran / n for n, ran in seen)
     if not scheduled_total:
         return None
-    return {"scheduled_trips": round(scheduled_total), "dropped_trips": round(dropped_total)}
+    return {
+        "scheduled_trips": round(scheduled_total),
+        "dropped_trips": round(dropped_total),
+        "delivered_trips": round(delivered_total),
+    }

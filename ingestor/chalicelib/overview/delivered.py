@@ -1,7 +1,9 @@
 """Share of scheduled trips delivered, shown next to the Service cell's trips per day.
 
-Subway counts the same trips as its Trips dropped cell (HeadwayReliability's scheduled_trips and
-dropped_trips), so the two always add up to 100%. The dashboard's Service page compares service
+Subway counts trains run at a typical stop against the trips scheduled there (HeadwayReliability's
+delivered_trips and scheduled_trips), over the same weeks as its Trips dropped cell. The two add up
+to 100% unless the T ran extra trains, which can carry delivered past 100% but never cancel a
+dropped trip elsewhere. The dashboard's Service page compares service
 hours instead, which run high when trains are slow and low when they beat a padded schedule or a
 Green Line train changes trip ids partway through. Bus counts scheduled trips that LAMP never saw a
 vehicle for (mbta-performance's DeliveredTripMetricsBus rows).
@@ -26,10 +28,11 @@ def _recent_days(days: set[str], now: datetime) -> set[str]:
 
 
 def subway_delivered_share(rows: list[dict] | None, now: datetime) -> float | None:
-    """One minus the dropped share, over the same complete weeks as the Trips dropped cell."""
-    recent = weekly_totals(rows, "scheduled_trips", "dropped_trips", now)[-RECENT_WEEKS:]
+    """Trips delivered over trips scheduled, in complete weeks with delivered counts on every day."""
+    counted = [row for row in rows or [] if row.get("delivered_trips") is not None]
+    recent = weekly_totals(counted, "scheduled_trips", "delivered_trips", now)[-RECENT_WEEKS:]
     scheduled = sum(week[1] for week in recent)
-    return 1 - sum(week[2] for week in recent) / scheduled if scheduled else None
+    return sum(week[2] for week in recent) / scheduled if scheduled else None
 
 
 def bus_delivered_share(rows: list[dict] | None, now: datetime) -> float | None:

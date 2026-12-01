@@ -316,7 +316,7 @@ def test_build_overview_end_to_end():
         now=NOW,
         subway_headways={
             "line-red": [
-                {**r, "scheduled_trips": 400, "dropped_trips": 4}
+                {**r, "scheduled_trips": 400, "dropped_trips": 4, "delivered_trips": 396}
                 for r in headway_rows("2026-08-31", 41, within=70, outside=30)
             ]
         },
@@ -469,16 +469,22 @@ def test_delays_skip_days_without_alert_data():
 # --- Delivered service ---
 
 
-def test_subway_delivered_share_is_one_minus_dropped_over_the_same_weeks():
+def test_subway_delivered_share_counts_trains_run_over_the_dropped_cells_weeks():
     # A lone Sunday before the first whole week, as when trip counts started, doesn't count.
     rows = [
-        *daily("2026-09-06", 1, scheduled_trips=400, dropped_trips=200),
-        *daily("2026-09-07", 28, scheduled_trips=400, dropped_trips=40),
+        *daily("2026-09-06", 1, scheduled_trips=400, dropped_trips=200, delivered_trips=200),
+        *daily("2026-09-07", 28, scheduled_trips=400, dropped_trips=40, delivered_trips=360),
     ]
     assert subway_delivered_share(rows, NOW) == pytest.approx(0.9)
     weeks = weekly_totals(rows, "scheduled_trips", "dropped_trips", NOW)
     assert dropped_cell(weeks, [], now=NOW)["value"] == pytest.approx(0.1)
     assert subway_delivered_share(None, NOW) is None
+    # Extra trains can run more than the schedule.
+    extra = daily("2026-09-07", 28, scheduled_trips=400, dropped_trips=0, delivered_trips=412)
+    assert subway_delivered_share(extra, NOW) == pytest.approx(1.03)
+    # Days written before delivered counts were kept don't read as nothing delivered.
+    older = daily("2026-09-07", 28, scheduled_trips=400, dropped_trips=40)
+    assert subway_delivered_share(older, NOW) is None
     assert dropped_cell(weeks[-1:], [], now=NOW)["secondary"] == "280 of 2,800 scheduled trips in 1 week"
 
 

@@ -204,11 +204,27 @@ def test_a_line_takes_its_typical_stop_so_one_stop_missing_data_cant_move_it():
     scheduled = {("a", "Red"): 100, ("b", "Red"): 100, ("c", "Red"): 100, ("d", "Red"): 50}
     # Stop b lost half its events; c ran an extra train, which doesn't make up for a in its place.
     trains = {"a": 90, "b": 50, "c": 101, "d": 50}
-    assert line_trip_counts("line-red", stops, scheduled, trains) == {"scheduled_trips": 150, "dropped_trips": 10}
+    assert line_trip_counts("line-red", stops, scheduled, trains) == {
+        "scheduled_trips": 150,
+        "dropped_trips": 10,
+        "delivered_trips": 140,
+    }
     # A stop with no events that day is left out, not counted as every trip dropped.
     assert line_trip_counts("line-red", stops, scheduled, {**trains, "b": None}) == {
         "scheduled_trips": 150,
         "dropped_trips": 5,
+        "delivered_trips": 146,  # c's extra train counts here, though it can't cancel a drop
+    }
+
+
+def test_extra_trains_deliver_more_than_scheduled_without_negative_drops():
+    stops = {"0": ["a", "b", "c"], "1": ["d"]}
+    scheduled = {("a", "Red"): 100, ("b", "Red"): 100, ("c", "Red"): 100, ("d", "Red"): 50}
+    trains = {"a": 105, "b": 105, "c": 104, "d": 50}
+    assert line_trip_counts("line-red", stops, scheduled, trains) == {
+        "scheduled_trips": 150,
+        "dropped_trips": 0,
+        "delivered_trips": 155,
     }
 
 
@@ -231,7 +247,11 @@ def test_green_branches_count_at_their_own_stops_and_add_up():
     }
     # Trunk trains can't be told apart by branch, so the trunk stop doesn't count.
     trains = {"trunk": 0, "b1": 90, "b2": 90, "e1": 80}
-    assert line_trip_counts("line-green", stops, scheduled, trains) == {"scheduled_trips": 180, "dropped_trips": 10}
+    assert line_trip_counts("line-green", stops, scheduled, trains) == {
+        "scheduled_trips": 180,
+        "dropped_trips": 10,
+        "delivered_trips": 170,
+    }
 
 
 def test_items_get_trip_counts_from_the_schedule(monkeypatch):
@@ -240,7 +260,8 @@ def test_items_get_trip_counts_from_the_schedule(monkeypatch):
 
     days = [date(2026, 11, 5)]
     [blue] = ingest.compute_days(days, {date(2026, 11, 5): {("70057", "Blue"): 4}})
-    assert (blue["scheduled_trips"], blue["dropped_trips"]) == (4, 1)  # trips t0, t1 and t2 stopped
+    # trips t0, t1 and t2 stopped
+    assert (blue["scheduled_trips"], blue["dropped_trips"], blue["delivered_trips"]) == (4, 1, 3)
     [without] = ingest.compute_days(days)
     assert "scheduled_trips" not in without
 
