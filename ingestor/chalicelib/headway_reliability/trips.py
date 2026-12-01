@@ -1,7 +1,7 @@
 """Dropped subway trips: trips the schedule sends through a stop that no train made.
 
-At each stop, the trains seen stopping there (distinct trips with an arrival or departure, including
-ones the MBTA ran off schedule as ADDED- trips) are set against the trips scheduled through it, and
+At each stop, the trains seen stopping there (arrivals or departures, including trips the MBTA ran
+off schedule as ADDED- trips) are set against the trips scheduled through it, and
 the stop's shortfall is max(0, scheduled - trains). Each line direction takes the median stop's
 share dropped, so one stop missing a day's data can't move it, out of the trips scheduled through a
 typical stop. Green Line branches count only at stops their branch serves alone, since a trunk stop
@@ -11,6 +11,8 @@ can't say which branch a train was.
 from statistics import median
 
 import pandas as pd
+
+from .compute import _event_times
 
 LINE_ROUTES = {
     "line-red": ["Red"],
@@ -26,14 +28,27 @@ MIN_STOP_SHARE = 0.5
 
 TRIP_FIELDS = ["scheduled_trips", "dropped_trips"]
 
+# One vehicle's events at a stop closer together than this are one visit. Green Line trains often
+# change trip ids at a stop, which would otherwise count one train twice.
+VISIT_GAP_SEC = 600
+
 # (stop, route) -> trips scheduled through the stop that day
 Scheduled = dict[tuple[str, str], int]
 
 
 def trains_seen(events: pd.DataFrame) -> dict[str, int]:
-    """Distinct trips that arrived at or departed one stop, by service date."""
-    stops = events[events["event_type"].isin(["ARR", "DEP"])]
-    return {day: int(n) for day, n in stops.groupby("service_date")["trip_id"].nunique().items()}
+    """Train visits to one stop, by service date: a vehicle's arrivals and departures less than
+    VISIT_GAP_SEC apart count once. Events with no vehicle id count once per trip id."""
+    stops = events[events["event_type"].isin(["ARR", "DEP"])].reset_index(drop=True)
+    if stops.empty:
+        return {}
+    vehicle = stops["vehicle_id"] if "vehicle_id" in stops else pd.Series(None, index=stops.index, dtype=object)
+    train = vehicle.fillna("trip:" + stops["trip_id"].fillna("").astype(str))
+    stops = stops.assign(train=train, event_time=_event_times(stops["event_time"].astype(str)))
+    stops = stops.sort_values("event_time")
+    gap = stops.groupby(["service_date", "train"])["event_time"].diff().dt.total_seconds()
+    new_visit = gap.isna() | ((gap >= VISIT_GAP_SEC) & vehicle.notna())
+    return {day: int(n) for day, n in new_visit.groupby(stops["service_date"]).sum().items()}
 
 
 def _groups(line: str, stops: list[str], scheduled: Scheduled) -> list[dict[str, int]]:

@@ -18,9 +18,8 @@ WeekTotal = tuple[str, float, float]
 
 
 def weekly_totals(rows: list[dict] | None, scheduled_field: str, dropped_field: str, now: datetime) -> list[WeekTotal]:
-    """Totals per Monday-to-Sunday week before the current one, oldest first. The newest week is
-    dropped if it's missing a day, so a batch that ends partway through it doesn't count, the same
-    rule as Commuter Rail's on-time weeks (reliability._cr_weekly_totals)."""
+    """Totals per Monday-to-Sunday week before the current one, oldest first. A week missing a day
+    is left out, so a batch that starts or ends partway through one doesn't count as a whole week."""
     this_week = week_start(now.date().isoformat())
     totals: dict[str, list[float]] = {}
     days: dict[str, set[str]] = {}
@@ -34,10 +33,7 @@ def weekly_totals(rows: list[dict] | None, scheduled_field: str, dropped_field: 
         total[0] += row[scheduled_field]
         total[1] += row.get(dropped_field) or 0
         days.setdefault(week, set()).add(row["date"])
-    weeks = sorted(totals)
-    if weeks and len(days[weeks[-1]]) < 7:
-        weeks.pop()
-    return [(week, *totals[week]) for week in weeks]
+    return [(week, *totals[week]) for week in sorted(totals) if len(days[week]) == 7]
 
 
 def _share(weeks: list[WeekTotal]) -> float | None:
@@ -87,7 +83,7 @@ def dropped_cell(
         notes=notes,
         secondary=(
             f"{js_round(sum(w[2] for w in recent)):,} of {js_round(sum(w[1] for w in recent)):,} "
-            f"scheduled trips in {len(recent)} weeks"
+            f"scheduled trips in {len(recent)} week{'' if len(recent) == 1 else 's'}"
         ),
         baseline_label=(f"{month_year(matched[0][0])}: {then * 100:.1f}% dropped" if then is not None else None),
     )

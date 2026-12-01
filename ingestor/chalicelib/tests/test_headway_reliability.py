@@ -174,6 +174,31 @@ def test_trains_seen_counts_distinct_trips_that_stopped_including_added_ones():
     assert trains_seen(events_at_stop) == {"2026-11-05": 3, "2026-11-06": 1}
 
 
+def test_trains_seen_counts_a_train_that_changes_trip_ids_at_the_stop_once():
+    def event(trip, vehicle, kind, time):
+        return {
+            "service_date": "2026-11-05",
+            "trip_id": trip,
+            "vehicle_id": vehicle,
+            "event_type": kind,
+            "event_time": f"2026-11-05 {time}",
+            "direction_id": "0",
+            "scheduled_headway": "600",
+        }
+
+    events_at_stop = pd.DataFrame(
+        [
+            event("77745365", "G-1", "ARR", "08:00:00"),
+            event("ADDED-1", "G-1", "DEP", "08:01:00"),  # same train, new trip id
+            event("77745400", "G-2", "ARR", "08:03:00"),
+            event("77745400", "G-2", "DEP", "08:03:30"),
+            event("77745500", "G-1", "ARR", "09:30:00"),  # G-1 back an hour later
+            event("77745600", None, "ARR", "10:00:00"),  # no vehicle id
+        ]
+    )
+    assert trains_seen(events_at_stop) == {"2026-11-05": 4}
+
+
 def test_a_line_takes_its_typical_stop_so_one_stop_missing_data_cant_move_it():
     stops = {"0": ["a", "b", "c"], "1": ["d"]}
     scheduled = {("a", "Red"): 100, ("b", "Red"): 100, ("c", "Red"): 100, ("d", "Red"): 50}

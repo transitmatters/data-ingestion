@@ -20,7 +20,7 @@ from ..headway_reliability.trips import TRIP_FIELDS as SUBWAY_TRIP_FIELDS
 from ..ridership.dynamo import DYNAMO_TABLE_NAME as RIDERSHIP_TABLE
 from .config import FALLBACK_FREQUENT_BUS_LINE_IDS, ROWS
 from .delays import CAUSE_FIELDS, SUBWAY_DELAY_LINES, bus_delay_lines
-from .delivered import BUS_TRIP_FIELDS, EXTENDED_FIELDS, SCHEDULED_FIELDS, SUBWAY_ROUTES
+from .delivered import BUS_TRIP_FIELDS
 
 DASHBOARD_BUCKET = landing.BUCKETS[0]
 TRIP_METRICS_KEY = landing.TRIP_METRICS_KEY_JSON
@@ -37,8 +37,6 @@ CR_RELIABILITY_FIELDS = ["otpNumerator", "otpDenominator", "cancelled", "peak"]
 CR_RELIABILITY_WEEKS = 30
 ALERT_DELAYS_FIELDS = ["delay_alert_minutes", *CAUSE_FIELDS.values()]
 ALERT_DELAYS_WEEKS = 13
-EXTENDED_TRIP_METRICS_TABLE = "DeliveredTripMetricsExtended"
-SCHEDULED_SERVICE_TABLE = "ScheduledServiceDaily"
 # Enough to cover the delivered share's 4 complete weeks.
 DELIVERED_WEEKS = 5
 # Dropped trips compare against the same weeks a year earlier.
@@ -62,8 +60,6 @@ LOCAL_FILES = {
     "bus_headways": "bus_headways.json",
     "cr_reliability": "cr_reliability.json",
     "delays": "delays.json",
-    "subway_delivered": "subway_delivered.json",
-    "subway_scheduled": "subway_scheduled.json",
     "frequent_bus_routes": "frequent_bus_routes.json",
     "bus_trips_year_ago": "bus_trips_year_ago.json",
     "subway_trips_year_ago": "subway_trips_year_ago.json",
@@ -87,10 +83,6 @@ class Sources:
     cr_reliability: list[dict] | None = None
     # Daily alert delay rows per AlertDelaysDaily line; None when they couldn't be loaded.
     delays: dict[str, list[dict]] | None = None
-    # Daily DeliveredTripMetricsExtended rows (all of a line's routes) and ScheduledServiceDaily rows
-    # per subway line; None when they couldn't be loaded.
-    subway_delivered: dict[str, list[dict]] | None = None
-    subway_scheduled: dict[str, list[dict]] | None = None
     # The same rows a year earlier, for dropped trips; None when they couldn't be loaded.
     bus_trips_year_ago: dict[str, list[dict]] | None = None
     subway_trips_year_ago: dict[str, list[dict]] | None = None
@@ -248,25 +240,6 @@ def get_delays(service_ridership: dict, now: datetime) -> dict[str, list[dict]] 
         return None
 
 
-def get_subway_delivered(now: datetime) -> tuple[dict[str, list[dict]] | None, dict[str, list[dict]] | None]:
-    try:
-        routes = [route for routes, _ in SUBWAY_ROUTES.values() for route in routes]
-        by_route = _query_daily(EXTENDED_TRIP_METRICS_TABLE, routes, EXTENDED_FIELDS, DELIVERED_WEEKS, now)
-        scheduled_ids = [scheduled_id for _, scheduled_id in SUBWAY_ROUTES.values()]
-        by_id = _query_daily(
-            SCHEDULED_SERVICE_TABLE, scheduled_ids, SCHEDULED_FIELDS, DELIVERED_WEEKS, now, key="routeId"
-        )
-    except Exception as e:  # the Service cells still stand without the delivered share
-        print(f"Couldn't load delivered and scheduled service hours: {e}")
-        return None, None
-    delivered = {
-        line: [{**row, "route": route} for route in routes for row in by_route[route]]
-        for line, (routes, _) in SUBWAY_ROUTES.items()
-    }
-    scheduled = {line: by_id[scheduled_id] for line, (_, scheduled_id) in SUBWAY_ROUTES.items()}
-    return delivered, scheduled
-
-
 def _download_json(bucket: str, key: str):
     return json.loads(s3.download(bucket, key, compressed=False))
 
@@ -274,7 +247,6 @@ def _download_json(bucket: str, key: str):
 def load(now: datetime) -> Sources:
     service_ridership = _download_json(SERVICE_RIDERSHIP_BUCKET, SERVICE_RIDERSHIP_KEY)
     frequent_line_ids = frequent_bus_line_ids(service_ridership, get_frequent_bus_routes())
-    subway_delivered, subway_scheduled = get_subway_delivered(now)
     cr_route_ids = cr_routes(service_ridership)
     return Sources(
         trip_metrics=_download_json(DASHBOARD_BUCKET, TRIP_METRICS_KEY),
@@ -286,8 +258,6 @@ def load(now: datetime) -> Sources:
         bus_headways=get_headways(BUS_TRIPS_TABLE, bus_routes(service_ridership), now, BUS_TRIP_FIELDS),
         cr_reliability=get_cr_reliability(cr_route_ids, now),
         delays=get_delays(service_ridership, now),
-        subway_delivered=subway_delivered,
-        subway_scheduled=subway_scheduled,
         frequent_bus_line_ids=frequent_line_ids,
         bus_trips_year_ago=get_bus_trips(bus_routes(service_ridership), now - YEAR),
         subway_trips_year_ago=get_subway_trips(now - YEAR),
@@ -312,8 +282,6 @@ def load_local(directory: str, now: datetime) -> Sources:
         bus_headways=read("bus_headways"),
         cr_reliability=read("cr_reliability"),
         delays=read("delays"),
-        subway_delivered=read("subway_delivered"),
-        subway_scheduled=read("subway_scheduled"),
         frequent_bus_line_ids=frequent_bus_line_ids(service_ridership, read("frequent_bus_routes")),
         bus_trips_year_ago=read("bus_trips_year_ago"),
         subway_trips_year_ago=read("subway_trips_year_ago"),
