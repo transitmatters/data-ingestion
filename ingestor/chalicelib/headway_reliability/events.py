@@ -10,6 +10,9 @@ from botocore.exceptions import ClientError
 
 from .compute import COLUMNS
 
+# trips.trains_seen also needs the vehicle, to count a train that changes trip ids once.
+READ_COLUMNS = {*COLUMNS, "vehicle_id"}
+
 EVENTS_BUCKET = "tm-mbta-performance"
 
 # The MBTA's monthly archives come first, then LAMP, then gobble.
@@ -46,7 +49,7 @@ def read_events(key: str) -> pd.DataFrame | None:
     df = pd.read_csv(
         io.BytesIO(body),
         compression="gzip" if key.endswith(".gz") else None,
-        usecols=lambda c: c in COLUMNS,
+        usecols=lambda c: c in READ_COLUMNS,
         dtype=str,
     )
     if "scheduled_headway" not in df:

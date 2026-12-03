@@ -297,13 +297,6 @@ def service_ridership() -> dict:
     }
 
 
-def extended_rows(start: str, days: int, trips: int, mean_seconds: float) -> list[dict]:
-    """Both directions with `trips` trips of `mean_seconds` each."""
-    fields = {f"dir_{d}_exclusive_count": trips for d in (0, 1)}
-    fields |= {f"dir_{d}_inclusive_mean": mean_seconds for d in (0, 1)}
-    return daily(start, days, **fields)
-
-
 def test_build_overview_end_to_end():
     weeks = weekly("2026-07-13", [None] * 12)
     trips = [
@@ -323,7 +316,7 @@ def test_build_overview_end_to_end():
         now=NOW,
         subway_headways={
             "line-red": [
-                {**r, "scheduled_trips": 400, "dropped_trips": 4}
+                {**r, "scheduled_trips": 400, "dropped_trips": 4, "delivered_trips": 396}
                 for r in headway_rows("2026-08-31", 41, within=70, outside=30)
             ]
         },
@@ -334,14 +327,6 @@ def test_build_overview_end_to_end():
             ],
             "9": daily("2026-08-31", 41),
         },
-        subway_delivered={
-            "line-red": [
-                {**row, "route": route}
-                for route in ("line-red-a", "line-red-b")
-                for row in extended_rows("2026-09-07", 34, trips=25, mean_seconds=2160)
-            ]
-        },
-        subway_scheduled={"line-red": daily("2026-09-07", 34, serviceMinutes=3600)},
         cr_reliability=cr_rows("2026-06-01", 30, on_time=93, trips=100),
         delays={
             "Red": daily("2026-08-31", 41, delay_alert_minutes=57),
@@ -390,7 +375,7 @@ def test_build_overview_end_to_end():
     assert bus_dropped["secondary"] == "112 of 2,800 scheduled trips in 4 weeks"
     assert rows["commuter-rail"]["cells"]["dropped"]["score"] == 0
     assert rows["ferry"]["cells"]["dropped"]["status"] == "na"
-    assert red["service"]["secondary"] == "200 trips/day · 100% of scheduled service delivered"
+    assert red["service"]["secondary"] == "200 trips/day · 99% of scheduled trips delivered"
     assert rows["all-bus"]["cells"]["service"]["secondary"] == "96% of scheduled trips delivered"
     assert "secondary" not in rows["ferry"]["cells"]["service"]
     assert rows["blue"]["cells"]["reliability"]["status"] == "insufficient"
@@ -484,37 +469,23 @@ def test_delays_skip_days_without_alert_data():
 # --- Delivered service ---
 
 
-def test_subway_delivered_share_pools_recent_days_with_both():
-    # 2 × 50 trips × 36 min = 60 hours delivered against 75 scheduled
-    delivered = extended_rows("2026-09-07", 34, trips=50, mean_seconds=2160)
-    scheduled = daily("2026-09-07", 34, serviceMinutes=4500)
-    # A day without a schedule row is left out rather than counted as zero scheduled
-    scheduled = [row for row in scheduled if row["date"] != "2026-09-30"]
-    assert subway_delivered_share(delivered, scheduled, NOW) == pytest.approx(0.8)
-    assert subway_delivered_share(None, scheduled, NOW) is None
-    assert subway_delivered_share(delivered, [], NOW) is None
-
-
-def test_subway_delivered_share_skips_days_missing_a_branch():
-    """Green on schedule but with no E branch rows must not read as 75% delivered (#262)."""
-    branches = ["line-green-b", "line-green-c", "line-green-d", "line-green-e"]
-    # Each branch delivers a quarter of the line's 75 scheduled hours
-    delivered = [
-        {**row, "route": route}
-        for route in branches
-        for row in extended_rows("2026-09-07", 34, trips=25, mean_seconds=1350)
-        if not (route == "line-green-e" and row["date"] >= "2026-09-21")
+def test_subway_delivered_share_counts_trains_run_over_the_dropped_cells_weeks():
+    # A lone Sunday before the first whole week, as when trip counts started, doesn't count.
+    rows = [
+        *daily("2026-09-06", 1, scheduled_trips=400, dropped_trips=200, delivered_trips=200),
+        *daily("2026-09-07", 28, scheduled_trips=400, dropped_trips=40, delivered_trips=360),
     ]
-    scheduled = daily("2026-09-07", 34, serviceMinutes=4500)
-    assert subway_delivered_share(delivered, scheduled, NOW, set(branches)) == pytest.approx(1)
-    # Without the check, the E-less weeks drag it down
-    assert subway_delivered_share(delivered, scheduled, NOW) < 0.9
-
-
-def test_subway_delivered_share_none_when_a_branch_is_always_missing():
-    delivered = [{**row, "route": "line-red-b"} for row in extended_rows("2026-09-07", 34, trips=50, mean_seconds=2160)]
-    scheduled = daily("2026-09-07", 34, serviceMinutes=3600)
-    assert subway_delivered_share(delivered, scheduled, NOW, {"line-red-a", "line-red-b"}) is None
+    assert subway_delivered_share(rows, NOW) == pytest.approx(0.9)
+    weeks = weekly_totals(rows, "scheduled_trips", "dropped_trips", NOW)
+    assert dropped_cell(weeks, [], now=NOW)["value"] == pytest.approx(0.1)
+    assert subway_delivered_share(None, NOW) is None
+    # Extra trains can run more than the schedule.
+    extra = daily("2026-09-07", 28, scheduled_trips=400, dropped_trips=0, delivered_trips=412)
+    assert subway_delivered_share(extra, NOW) == pytest.approx(1.03)
+    # Days written before delivered counts were kept don't read as nothing delivered.
+    older = daily("2026-09-07", 28, scheduled_trips=400, dropped_trips=40)
+    assert subway_delivered_share(older, NOW) is None
+    assert dropped_cell(weeks[-1:], [], now=NOW)["secondary"] == "280 of 2,800 scheduled trips in 1 week"
 
 
 def test_bus_delivered_share_counts_unobserved_trips_as_missed():
@@ -525,10 +496,10 @@ def test_bus_delivered_share_counts_unobserved_trips_as_missed():
     assert bus_delivered_share(None, NOW) is None
 
 
-def test_with_delivered_caps_overdelivery_and_keeps_trips_per_day():
+def test_with_delivered_keeps_trips_per_day():
     cell = {"secondary": "217 trips/day"}
-    assert with_delivered(cell, 1.02, "service")["secondary"] == "217 trips/day · 100% of scheduled service delivered"
-    assert with_delivered(cell, None, "service") is cell
+    assert with_delivered(cell, 0.934, "trips")["secondary"] == "217 trips/day · 93% of scheduled trips delivered"
+    assert with_delivered(cell, None, "trips") is cell
 
 
 # --- Frequent Bus lines ---
@@ -693,6 +664,9 @@ def test_dropped_counts_only_whole_weeks_and_needs_every_year_ago_week():
     rows = cr_rows("2026-06-01", 30, on_time=90, trips=100, cancelled=3)
     weeks = weekly_totals(rows, "otpDenominator", "cancelled", NOW)
     assert [week for week, *_ in weeks] == ["2026-06-01", "2026-06-08", "2026-06-15", "2026-06-22"]
+    # So is one that starts partway through a week.
+    late_start = weekly_totals(cr_rows("2026-06-07", 8, on_time=90, trips=100), "otpDenominator", "cancelled", NOW)
+    assert [week for week, *_ in late_start] == ["2026-06-08"]
     one_week_a_year_ago = weekly_totals(
         cr_rows("2025-06-02", 7, on_time=90, trips=100, cancelled=10), "otpDenominator", "cancelled", NOW
     )
