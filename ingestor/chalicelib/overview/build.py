@@ -36,7 +36,6 @@ from .config import (
     RowConfig,
 )
 from .delays import bus_delays_cell, subway_delays_cell
-from .delivered import bus_delivered_share, subway_delivered_share, with_delivered
 from .dropped import RECENT_WEEKS, dropped_cell, weekly_totals
 from .frequency import midday_headway
 from .reliability import cr_reliability_cell, reliability_cell
@@ -99,19 +98,15 @@ def subway_cells(row: RowConfig, src: sources.Sources, srd_line: dict | None) ->
     trips = src.trip_metrics.get(line)
     cells: dict[str, dict] = {}
 
-    cells["service"] = with_delivered(
-        ratio_cell(
-            "service",
-            trip_metrics_series(trips, lambda d: d.get("count")),
-            baseline_for(baselines, "service", [line]),
-            now=now,
-            aggregate="median",
-            unit="pct",
-            raw_unit_label="trips/day",
-            href=line_href(row, "service"),
-        ),
-        subway_delivered_share((src.subway_headways or {}).get(line), now),
-        "trips",
+    cells["service"] = ratio_cell(
+        "service",
+        from_record((srd_line or {}).get("serviceHistory")),
+        baseline_for(baselines, "scheduledService", [constants.RIDERSHIP_KEYS.get(line, line)]),
+        now=now,
+        aggregate="median",
+        unit="pct",
+        raw_unit_label="scheduled trips/day",
+        href=line_href(row, "service"),
     )
 
     cells["dropped"] = subway_dropped_cell(row, src)
@@ -193,12 +188,6 @@ def mode_service_cell(row: RowConfig, src: sources.Sources, mode: str, baseline_
 def frequent_bus_lines(src: sources.Sources) -> list[dict]:
     srd = src.service_ridership
     return [srd["lineData"][line_id] for line_id in src.frequent_bus_line_ids if line_id in srd["lineData"]]
-
-
-def bus_routes_rows(src: sources.Sources, lines: list[dict]) -> list[dict] | None:
-    if src.bus_headways is None:
-        return None
-    return [r for line in lines for route in line.get("routeIds", []) for r in src.bus_headways.get(route, [])]
 
 
 def mode_ridership_history(src: sources.Sources, mode: str) -> dict[str, float] | None:
@@ -326,20 +315,16 @@ def build_cells(row: RowConfig, src: sources.Sources) -> dict[str, dict]:
             [f"{len(with_service)} of {len(lines)} routes have a baseline."] if len(with_service) < len(lines) else []
         )
         return {
-            "service": with_delivered(
-                ratio_cell(
-                    "service",
-                    sum_histories([line.get("serviceHistory") for line in with_service]),
-                    baseline_for(baselines, "scheduledService", [line["id"] for line in with_service]),
-                    now=now,
-                    aggregate="median",
-                    unit="pct",
-                    raw_unit_label="scheduled trips/day",
-                    href=row["href"],
-                    notes=route_note,
-                ),
-                bus_delivered_share(bus_routes_rows(src, lines), now),
-                "trips",
+            "service": ratio_cell(
+                "service",
+                sum_histories([line.get("serviceHistory") for line in with_service]),
+                baseline_for(baselines, "scheduledService", [line["id"] for line in with_service]),
+                now=now,
+                aggregate="median",
+                unit="pct",
+                raw_unit_label="scheduled trips/day",
+                href=row["href"],
+                notes=route_note,
             ),
             "dropped": bus_dropped_cell(row, src, lines),
             "reliability": bus_reliability_cell(row, src, lines),
@@ -353,11 +338,7 @@ def build_cells(row: RowConfig, src: sources.Sources) -> dict[str, dict]:
     if row_id == "all-bus":
         lines = lines_of_kind(srd, ["bus", "silver"])
         return {
-            "service": with_delivered(
-                mode_service_cell(row, src, "bus", "mode-bus"),
-                bus_delivered_share(bus_routes_rows(src, lines), now),
-                "trips",
-            ),
+            "service": mode_service_cell(row, src, "bus", "mode-bus"),
             "dropped": bus_dropped_cell(row, src, lines),
             "reliability": bus_reliability_cell(row, src, lines),
             "delays": bus_delays_cell(lines, src.delays, now=now),

@@ -13,6 +13,8 @@ from .series import Window, js_round, week_start
 
 RECENT_WEEKS = 4
 
+BUS_TRIP_FIELDS = ["scheduled_trips", "unobserved_trips", "unobserved_waived_trips"]
+
 # (week start, scheduled trips, dropped trips)
 WeekTotal = tuple[str, float, float]
 

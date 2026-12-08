@@ -20,7 +20,7 @@ from ..headway_reliability.trips import TRIP_FIELDS as SUBWAY_TRIP_FIELDS
 from ..ridership.dynamo import DYNAMO_TABLE_NAME as RIDERSHIP_TABLE
 from .config import FALLBACK_FREQUENT_BUS_LINE_IDS, ROWS
 from .delays import CAUSE_FIELDS, SUBWAY_DELAY_LINES, bus_delay_lines
-from .delivered import BUS_TRIP_FIELDS
+from .dropped import BUS_TRIP_FIELDS
 
 DASHBOARD_BUCKET = landing.BUCKETS[0]
 TRIP_METRICS_KEY = landing.TRIP_METRICS_KEY_JSON
@@ -37,8 +37,8 @@ CR_RELIABILITY_FIELDS = ["otpNumerator", "otpDenominator", "cancelled", "peak"]
 CR_RELIABILITY_WEEKS = 30
 ALERT_DELAYS_FIELDS = ["delay_alert_minutes", *CAUSE_FIELDS.values()]
 ALERT_DELAYS_WEEKS = 13
-# Enough to cover the delivered share's 4 complete weeks.
-DELIVERED_WEEKS = 5
+# Enough to cover the dropped cells' 4 complete weeks a year ago.
+TRIP_WEEKS = 5
 # Dropped trips compare against the same weeks a year earlier.
 YEAR = timedelta(weeks=52)
 # The service & ridership file ends ferry ridership where its ferry schedules end, so the Ferry row
@@ -187,7 +187,7 @@ def get_headways(
 
 def get_subway_trips(now: datetime) -> dict[str, list[dict]] | None:
     try:
-        return _query_daily(SUBWAY_HEADWAYS_TABLE, SUBWAY_LINES, SUBWAY_TRIP_FIELDS, DELIVERED_WEEKS + 2, now)
+        return _query_daily(SUBWAY_HEADWAYS_TABLE, SUBWAY_LINES, SUBWAY_TRIP_FIELDS, TRIP_WEEKS + 2, now)
     except Exception as e:  # the scoreboard still stands without a year-ago comparison
         print(f"Couldn't load subway trip counts: {e}")
         return None
@@ -197,7 +197,7 @@ def get_bus_trips(routes: list[str], now: datetime) -> dict[str, list[dict]] | N
     # Two spare weeks: the first day fetched usually falls midweek, and the recent weeks can sit a
     # week further back when last week is incomplete.
     try:
-        return _query_daily(BUS_TRIPS_TABLE, routes, BUS_TRIP_FIELDS, DELIVERED_WEEKS + 2, now)
+        return _query_daily(BUS_TRIPS_TABLE, routes, BUS_TRIP_FIELDS, TRIP_WEEKS + 2, now)
     except Exception as e:  # the scoreboard still stands without a year-ago comparison
         print(f"Couldn't load bus trip counts: {e}")
         return None

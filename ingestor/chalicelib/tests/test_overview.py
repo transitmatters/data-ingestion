@@ -6,7 +6,6 @@ import pytest
 from ..overview import build, sources
 from ..overview.cells import baseline_for, format_number, part_of, worst_of
 from ..overview.delays import bus_delay_line, bus_delays_cell, subway_delays_cell
-from ..overview.delivered import bus_delivered_share, subway_delivered_share, with_delivered
 from ..overview.dropped import dropped_cell, weekly_totals
 from ..overview.reliability import cr_reliability_cell, reliability_cell
 from ..overview.ridership import ridership_cell
@@ -32,7 +31,7 @@ def baselines(by_id: dict) -> dict:
         "lookbackYears": 3,
         "minHistoryWeeks": 52,
         "heldBackReasons": {
-            "notComparable": "Counts branch trips differently from the dashboard's service metric.",
+            "seasonal": "Seasonal service; a rolling best compares summer peaks and needs a same-season method.",
             "newReason": "Something we have no local copy for.",
         },
         "metrics": {"scheduledService": {"series": by_id}},
@@ -58,7 +57,7 @@ def test_baseline_sums_the_series_and_labels_a_single_one():
 
 
 def test_baseline_notes_explain_why_there_is_none():
-    assert note_for({"heldBack": "notComparable"}) == "No baseline yet: service was counted differently before."
+    assert note_for({"heldBack": "seasonal"}) == "No baseline yet: seasonal service."
     assert note_for({"heldBack": "newReason"}) == "No baseline yet. Something we have no local copy for."
     assert (
         note_for(
@@ -283,7 +282,12 @@ def service_ridership() -> dict:
         "summaryData": {"endDate": "2026-10-10", "totalServiceHistory": history},
         "modeData": {"bus": {"totalServiceHistory": history}},
         "lineData": {
-            "line-Red": {"id": "line-Red", "lineKind": "red", "serviceRegimes": {"current": regime}},
+            "line-Red": {
+                "id": "line-Red",
+                "lineKind": "red",
+                "serviceHistory": history,
+                "serviceRegimes": {"current": regime},
+            },
             "line-1": {
                 "id": "line-1",
                 "lineKind": "bus",
@@ -310,7 +314,7 @@ def test_build_overview_end_to_end():
     ]
     src = sources.Sources(
         trip_metrics={"line-red": trips},
-        baselines={"metrics": {"service": {"series": {"line-red": {"value": 200, "bestWindow": None}}}}},
+        baselines={"metrics": {"scheduledService": {"series": {"line-Red": {"value": 100, "bestWindow": None}}}}},
         delay_totals={"data": [{"date": f"{d['date']}T00:00:00", "Red": 45} for d in daily("2026-07-19", 84)]},
         service_ridership=service_ridership(),
         now=NOW,
@@ -375,8 +379,8 @@ def test_build_overview_end_to_end():
     assert bus_dropped["secondary"] == "112 of 2,800 scheduled trips in 4 weeks"
     assert rows["commuter-rail"]["cells"]["dropped"]["score"] == 0
     assert rows["ferry"]["cells"]["dropped"]["status"] == "na"
-    assert red["service"]["secondary"] == "200 trips/day · 99% of scheduled trips delivered"
-    assert rows["all-bus"]["cells"]["service"]["secondary"] == "96% of scheduled trips delivered"
+    assert red["service"]["secondary"] == "100 scheduled trips/day"
+    assert "secondary" not in rows["all-bus"]["cells"]["service"]
     assert "secondary" not in rows["ferry"]["cells"]["service"]
     assert rows["blue"]["cells"]["reliability"]["status"] == "insufficient"
     bus_reliability = rows["all-bus"]["cells"]["reliability"]
@@ -466,40 +470,15 @@ def test_delays_skip_days_without_alert_data():
     assert subway_delays_cell("line-red", line, None, now=NOW, href="/red/delays")["status"] == "insufficient"
 
 
-# --- Delivered service ---
-
-
-def test_subway_delivered_share_counts_trains_run_over_the_dropped_cells_weeks():
+def test_subway_dropped_counts_only_whole_weeks():
     # A lone Sunday before the first whole week, as when trip counts started, doesn't count.
     rows = [
-        *daily("2026-09-06", 1, scheduled_trips=400, dropped_trips=200, delivered_trips=200),
-        *daily("2026-09-07", 28, scheduled_trips=400, dropped_trips=40, delivered_trips=360),
+        *daily("2026-09-06", 1, scheduled_trips=400, dropped_trips=200),
+        *daily("2026-09-07", 28, scheduled_trips=400, dropped_trips=40),
     ]
-    assert subway_delivered_share(rows, NOW) == pytest.approx(0.9)
     weeks = weekly_totals(rows, "scheduled_trips", "dropped_trips", NOW)
     assert dropped_cell(weeks, [], now=NOW)["value"] == pytest.approx(0.1)
-    assert subway_delivered_share(None, NOW) is None
-    # Extra trains can run more than the schedule.
-    extra = daily("2026-09-07", 28, scheduled_trips=400, dropped_trips=0, delivered_trips=412)
-    assert subway_delivered_share(extra, NOW) == pytest.approx(1.03)
-    # Days written before delivered counts were kept don't read as nothing delivered.
-    older = daily("2026-09-07", 28, scheduled_trips=400, dropped_trips=40)
-    assert subway_delivered_share(older, NOW) is None
     assert dropped_cell(weeks[-1:], [], now=NOW)["secondary"] == "280 of 2,800 scheduled trips in 1 week"
-
-
-def test_bus_delivered_share_counts_unobserved_trips_as_missed():
-    rows = daily("2026-09-07", 28, scheduled_trips=200, unobserved_trips=10)
-    # The current week is incomplete, and old rows have no trip counts
-    rows += daily("2026-10-05", 6, scheduled_trips=200, unobserved_trips=200) + daily("2026-08-31", 7)
-    assert bus_delivered_share(rows, NOW) == pytest.approx(0.95)
-    assert bus_delivered_share(None, NOW) is None
-
-
-def test_with_delivered_keeps_trips_per_day():
-    cell = {"secondary": "217 trips/day"}
-    assert with_delivered(cell, 0.934, "trips")["secondary"] == "217 trips/day · 93% of scheduled trips delivered"
-    assert with_delivered(cell, None, "trips") is cell
 
 
 # --- Frequent Bus lines ---
