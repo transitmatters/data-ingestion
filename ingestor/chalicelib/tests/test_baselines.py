@@ -199,5 +199,6 @@ def test_build_baselines_output_shape():
         assert reason in baselines["heldBackReasons"]
 
     scheduled = baselines["metrics"]["scheduledService"]["series"]
-    assert scheduled["line-Green"]["heldBack"] == "notComparable"
+    assert scheduled["line-Green"]["value"] == 24
+    assert "heldBack" not in scheduled["line-Green"]
     assert scheduled["mode-bus"]["value"] == 24

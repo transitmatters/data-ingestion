@@ -48,7 +48,6 @@ class Baseline:
 HELD_BACK_NOTES = {
     "noPrePandemicHistory": "No baseline yet: records start after 2020.",
     "seasonal": "No baseline yet: seasonal service.",
-    "notComparable": "No baseline yet: service was counted differently before.",
 }
 
 

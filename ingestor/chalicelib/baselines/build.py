@@ -50,7 +50,6 @@ METRICS = {
 HELD_BACK_REASONS = {
     "noPrePandemicHistory": "Ridership history starts June 2020, so the best period is a COVID-era recovery.",
     "seasonal": "Seasonal service; a rolling best compares summer peaks and needs a same-season method.",
-    "notComparable": "Counts branch trips differently from the dashboard's service metric.",
 }
 
 
@@ -60,8 +59,6 @@ def held_back_reason(metric: str, series_id: str) -> str | None:
             return "noPrePandemicHistory"
         if series_id == "line-ferry" or series_id.startswith("line-Boat-"):
             return "seasonal"
-    if metric == "scheduledService" and series_id == "line-Green":
-        return "notComparable"
     return None
 
 
