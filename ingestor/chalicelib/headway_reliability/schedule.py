@@ -15,6 +15,7 @@ from mbta_gtfs_sqlite import MbtaGtfsArchive
 from mbta_gtfs_sqlite.models import CalendarService, CalendarServiceException, StopTime, Trip
 from sqlalchemy import distinct, func
 
+from ..gtfs.local_cache import shared_feeds_dir
 from ..gtfs.models import SessionModels
 from ..gtfs.utils import bucket_by, get_service_ids_for_date_to_has_exceptions, index_by
 from .trips import LINE_ROUTES, Scheduled
@@ -22,8 +23,10 @@ from .trips import LINE_ROUTES, Scheduled
 GTFS_BUCKET = "tm-gtfs"
 SUBWAY_ROUTES = [route for routes in LINE_ROUTES.values() for route in routes]
 
-# A local backfill can point this at a folder of feeds it keeps (one subfolder per feed key).
-ARCHIVE_PATH = os.environ.get("GTFS_ARCHIVE_PATH") or os.path.join(tempfile.gettempdir(), "gtfs_feeds")
+# Local runs use the cache shared with other repos (see gtfs/local_cache.py); Lambda has none, so it uses /tmp.
+ARCHIVE_PATH = (
+    os.environ.get("GTFS_ARCHIVE_PATH") or shared_feeds_dir() or os.path.join(tempfile.gettempdir(), "gtfs_feeds")
+)
 
 
 def _calendar(session) -> SessionModels:

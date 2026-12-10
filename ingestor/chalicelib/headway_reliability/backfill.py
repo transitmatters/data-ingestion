@@ -13,6 +13,7 @@ from datetime import date, timedelta
 
 import boto3
 
+from ..gtfs.local_cache import require_shared_feeds_dir
 from . import events
 from .ingest import update_days
 
@@ -39,6 +40,8 @@ def month_ends(start: date, end: date):
 
 
 if __name__ == "__main__":
+    if not os.environ.get("GTFS_ARCHIVE_PATH"):
+        require_shared_feeds_dir()
     start = date.fromisoformat(os.environ["BACKFILL_START_DATE"])
     end = date.fromisoformat(os.environ["BACKFILL_END_DATE"])
     for month_start, month_end in month_ends(start, end):
