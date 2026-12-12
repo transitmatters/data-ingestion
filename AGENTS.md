@@ -24,4 +24,5 @@ uv run pytest ingestor                                             # Tests (inge
 - Memory size and timeout are set per function in `config.json`. Start small; they drive the bill.
 - `@app.schedule` crons run in UTC. Keep the comment above each schedule that gives the Eastern time equivalent.
 - All functions share one dependency layer, which must stay under ~79 MB after `devops/helpers.sh` shrinks it. CI (`layer.yml`) checks this, so be wary of adding heavy dependencies.
+- Local backfills that read GTFS must use the shared cache: `GTFS_DATA_DIR` set (it usually is, in the shell profile), and `LOCAL_ARCHIVE_PATH`/`GTFS_ARCHIVE_PATH` never pointed elsewhere. `gtfs/local_cache.py` makes them exit without it; keep that check on any new backfill that opens an `MbtaGtfsArchive` with the `tm-gtfs` bucket. Missing the cache re-downloads ~200 GB from Glacier Instant Retrieval (~$17 in Dec 2026). See "Backfills and the GTFS cache" in the README.
 - The docs site (`mkdocs.yml`, `docs/`) includes `README.md` as its home page and is published to GitHub Pages.

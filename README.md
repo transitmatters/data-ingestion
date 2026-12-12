@@ -42,3 +42,13 @@ uv run pytest ingestor                                             # Run tests
 ```
 
 The Chalice app lives in `ingestor/`: `app.py` defines the schedules, `chalicelib/` holds the job code and tests, and `.chalice/` holds per-function config, IAM policies, and the extra CloudFormation resources (DynamoDB tables). Deployment is handled by `devops/deploy.sh`, which CI runs on pushes to `main`.
+
+### Backfills and the GTFS cache
+
+Backfills that read GTFS (scheduled service, headway reliability) must use the GTFS cache shared by every TransitMatters repo. They exit if `GTFS_DATA_DIR` isn't set:
+
+```bash
+export GTFS_DATA_DIR="$HOME/transitmatters-gtfs"  # feeds go in $GTFS_DATA_DIR/sqlite_feeds
+```
+
+Don't point `LOCAL_ARCHIVE_PATH` or `GTFS_ARCHIVE_PATH` anywhere else. Most of `s3://tm-gtfs` is in Glacier Instant Retrieval, billed per GB read, plus S3 egress to your machine, so a full backfill that misses the cache costs ~$17 and ~200 GB of disk.

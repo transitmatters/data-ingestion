@@ -4,6 +4,7 @@ from datetime import datetime
 from dotenv import load_dotenv
 
 from ..ingest import ingest_gtfs_feeds_to_dynamo_and_s3
+from ..local_cache import require_shared_feeds_dir
 
 load_dotenv()
 
@@ -23,16 +24,8 @@ env_end_date = datetime.strptime(os.environ["BACKFILL_END_DATE"], "%Y-%m-%d").da
 #
 # For scale: re-reading the entire 205GB archive once costs about $6, against
 # roughly $3.67/month saved by the lifecycle rule.
-# Set GTFS_DATA_DIR to share cached feeds between repos when running locally;
-# an explicit LOCAL_ARCHIVE_PATH still takes precedence.
-GTFS_DATA_DIR = os.environ.get("GTFS_DATA_DIR")
-env_local_archive_path = os.environ.get(
-    "LOCAL_ARCHIVE_PATH",
-    os.path.join(os.path.expanduser(GTFS_DATA_DIR), "sqlite_feeds") if GTFS_DATA_DIR else "./feeds",
-)
-if GTFS_DATA_DIR:
-    # mbta-gtfs-sqlite only creates the last path component itself
-    os.makedirs(os.path.expanduser(GTFS_DATA_DIR), exist_ok=True)
+# Use the cache shared with other repos (see gtfs/local_cache.py); an explicit LOCAL_ARCHIVE_PATH still wins.
+env_local_archive_path = os.environ.get("LOCAL_ARCHIVE_PATH") or require_shared_feeds_dir()
 
 session = boto3.Session()
 
