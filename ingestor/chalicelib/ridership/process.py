@@ -232,6 +232,7 @@ def get_weekly_peak_averages(df: pd.DataFrame, date_key: str, group_key: str, co
 
 def _drop_subway_days_after_cutoff(df: pd.DataFrame) -> pd.DataFrame:
     """Drop gated validation rows after SUBWAY_RIDERSHIP_MAX_DATE (see config.py)."""
+    # TODO: Temporary workaround for the MBTA's undercounted Nov 2026 files; remove with SUBWAY_RIDERSHIP_MAX_DATE.
     if SUBWAY_RIDERSHIP_MAX_DATE is None:
         return df
     return df[pd.to_datetime(df["servicedate"]) <= pd.Timestamp(SUBWAY_RIDERSHIP_MAX_DATE)]

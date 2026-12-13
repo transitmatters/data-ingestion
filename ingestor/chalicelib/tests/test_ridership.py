@@ -170,6 +170,7 @@ def test_ferry_lines_missing_from_gtfs_are_rebuilt_from_route_data_or_skipped():
     assert "line-Boat-Old" not in new_by_line
 
 
+# TODO: Remove with SUBWAY_RIDERSHIP_MAX_DATE once the T fixes its gated validation files.
 def test_subway_ridership_stops_at_the_cutoff_week():
     # 2026-11-15 is the Sunday ending the last kept week; the next week is dropped from both files
     days = [f"2026-11-{d:02d}" for d in range(9, 14)] + [f"2026-11-{d:02d}" for d in range(16, 21)]

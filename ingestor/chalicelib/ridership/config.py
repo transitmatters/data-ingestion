@@ -1,5 +1,6 @@
 import re
 
+# TODO: Temporary. Set to None (or remove) once the T publishes a corrected gated validations file.
 # The MBTA's gated station validation files undercount Red, Orange and Blue from 2026-11-19 (about half the usual
 # validations, while bus ridership held steady), and we've asked the T about it. Until they publish a corrected
 # file, subway line and station ridership stops at the week of 2026-11-09. Set to None to ingest every date again.
