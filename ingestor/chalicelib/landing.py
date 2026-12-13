@@ -16,7 +16,7 @@ BUCKETS = [
 
 DISTRIBUTIONS = [
     "EH3F0Z8TUZVCQ",
-    "E17EZQSPQV9OWI",
+    "EM5S60UYXLY1R",
 ]  # dashboard  # dashboard-beta
 
 
