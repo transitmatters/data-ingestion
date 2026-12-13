@@ -8,6 +8,7 @@ import numpy as np
 import pandas as pd
 from pandas.tseries.holiday import USFederalHolidayCalendar
 
+from .config import SUBWAY_RIDERSHIP_MAX_DATE
 from .stations import STATION_STOPS
 
 logger = logging.getLogger(__name__)
@@ -229,6 +230,13 @@ def get_weekly_peak_averages(df: pd.DataFrame, date_key: str, group_key: str, co
     return final.merge(dates, on=["week", "year"], how="left")
 
 
+def _drop_subway_days_after_cutoff(df: pd.DataFrame) -> pd.DataFrame:
+    """Drop gated validation rows after SUBWAY_RIDERSHIP_MAX_DATE (see config.py)."""
+    if SUBWAY_RIDERSHIP_MAX_DATE is None:
+        return df
+    return df[pd.to_datetime(df["servicedate"]) <= pd.Timestamp(SUBWAY_RIDERSHIP_MAX_DATE)]
+
+
 def format_subway_data(path_to_csv_file: str):
     """Format subway gated station validation data into weekly peak-day averages.
 
@@ -241,7 +249,7 @@ def format_subway_data(path_to_csv_file: str):
     Returns:
         Dict mapping route IDs to lists of dicts with 'date' and 'count' keys.
     """
-    df = pd.read_csv(path_to_csv_file)
+    df = _drop_subway_days_after_cutoff(pd.read_csv(path_to_csv_file))
     # Weeks with no Monday row (e.g. a file starting mid-week) have no date; drop them
     # before fillna(0) below would turn the date into 0 and break sorting later.
     final = get_weekly_peak_averages(df, "servicedate", "route_or_line", "validations").dropna(subset=["servicedate"])
@@ -277,7 +285,7 @@ def format_subway_station_data(path_to_csv_file: str):
         'stations' maps each parent stop ID on the line to its average peak-day validations that week.
         Transfer stations appear under every line that serves them.
     """
-    df = pd.read_csv(path_to_csv_file)
+    df = _drop_subway_days_after_cutoff(pd.read_csv(path_to_csv_file))
 
     unknown_names = set(df["stationname"]) - STATION_STOPS.keys()
     if unknown_names:
