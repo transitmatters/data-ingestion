@@ -168,3 +168,17 @@ def test_ferry_lines_missing_from_gtfs_are_rebuilt_from_route_data_or_skipped():
     assert skipped == ["line-Boat-Old"]
     assert new_by_line["line-Boat-F9"] == [{"date": "2025-09-01", "count": 4}, {"date": "2025-09-08", "count": 5}]
     assert "line-Boat-Old" not in new_by_line
+
+
+# TODO: Remove with SUBWAY_RIDERSHIP_MAX_DATE once the T fixes its gated validation files.
+def test_subway_ridership_stops_at_the_cutoff_week():
+    # 2026-11-15 is the Sunday ending the last kept week; the next week is dropped from both files
+    days = [f"2026-11-{d:02d}" for d in range(9, 14)] + [f"2026-11-{d:02d}" for d in range(16, 21)]
+    path = NamedTemporaryFile(suffix=".csv", delete=False).name
+    pd.DataFrame([(d, "Red Line", 100) for d in days], columns=["servicedate", "route_or_line", "validations"]).to_csv(
+        path, index=False
+    )
+    assert format_subway_data(path)["Red"] == [{"date": "2026-11-09", "count": 100}]
+    assert format_subway_station_data(_write_station_csv([(d, "Harvard", 100) for d in days])) == {
+        "line-Red": [{"date": "2026-11-09", "stations": {"place-harsq": 100}}],
+    }
