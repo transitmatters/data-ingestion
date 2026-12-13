@@ -470,7 +470,8 @@ def to_json(overview: dict, **kwargs) -> str:
 
 def publish(overview: dict):
     body = to_json(overview, separators=(",", ":")).encode("utf-8")
-    for bucket in landing.BUCKETS:
+
+    def write(bucket):
         print(f"Uploading {OVERVIEW_KEY} to {bucket}")
         s3.s3.put_object(
             Bucket=bucket,
@@ -479,8 +480,9 @@ def publish(overview: dict):
             ContentType="application/json",
             CacheControl="public, max-age=3600",
         )
-    for distribution in landing.DISTRIBUTIONS:
-        s3.clear_cf_cache(distribution, [f"/{OVERVIEW_KEY}"])
+
+    landing.put_to_dashboards(write)
+    landing.clear_dashboard_caches([f"/{OVERVIEW_KEY}"])
 
 
 def store_overview():
