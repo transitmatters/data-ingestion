@@ -3,6 +3,7 @@ from datetime import date, timedelta
 
 import boto3
 from boto3.dynamodb.conditions import Key
+from botocore.exceptions import ClientError
 from dynamodb_json import json_util as ddb_json
 
 from . import constants, s3
@@ -18,6 +19,33 @@ DISTRIBUTIONS = [
     "EH3F0Z8TUZVCQ",
     "EM5S60UYXLY1R",
 ]  # dashboard  # dashboard-beta
+
+
+def _for_each_dashboard(targets: list[str], action, missing_code: str):
+    """Run ``action`` on each dashboard target, production (the first) first.
+
+    The beta dashboard is sometimes torn down, so a later target that no longer exists is skipped with a warning
+    instead of failing the run. A missing production target still raises.
+    """
+    for i, target in enumerate(targets):
+        try:
+            action(target)
+        except ClientError as e:
+            if i == 0 or e.response["Error"]["Code"] != missing_code:
+                raise
+            print(f"WARNING: skipping {target}, which no longer exists ({missing_code})")
+
+
+def put_to_dashboards(write):
+    """Call ``write(bucket)`` for each dashboard bucket, skipping a beta bucket that's gone."""
+    _for_each_dashboard(BUCKETS, write, "NoSuchBucket")
+
+
+def clear_dashboard_caches(paths: list[str]):
+    """Invalidate ``paths`` on each dashboard's CloudFront, skipping a beta distribution that's gone."""
+    _for_each_dashboard(
+        DISTRIBUTIONS, lambda distribution: s3.clear_cf_cache(distribution, paths), "NoSuchDistribution"
+    )
 
 
 TRIP_METRICS_KEY_JSON = "static/landing/trip_metrics.json"
@@ -133,16 +161,18 @@ def upload_to_s3(trip_metrics, ridership):
         trip_metrics: JSON string of trip metrics data.
         ridership: JSON string of ridership data.
     """
-    for bucket in BUCKETS:
+
+    def write(bucket):
         print(f"Uploading to {bucket}")
         s3.upload(bucket, RIDERSHIP_KEY_JSON, ridership, compress=False)
         s3.upload(bucket, TRIP_METRICS_KEY_JSON, trip_metrics, compress=False)
 
+    put_to_dashboards(write)
+
 
 def clear_cache():
     """Invalidates the CloudFront cache for landing page data across all distributions."""
-    for distribution in DISTRIBUTIONS:
-        s3.clear_cf_cache(distribution, ["/static/landing/*"])
+    clear_dashboard_caches(["/static/landing/*"])
 
 
 if __name__ == "__main__":
