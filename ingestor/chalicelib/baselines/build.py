@@ -111,15 +111,19 @@ def build_baselines(today: date | None = None, series_by_metric: dict | None = N
 
 def publish(baselines: dict):
     body = json.dumps(baselines, separators=(",", ":")).encode("utf-8")
-    print(f"Uploading {BASELINES_KEY} to {landing.DASHBOARD_BUCKET}")
-    s3.s3.put_object(
-        Bucket=landing.DASHBOARD_BUCKET,
-        Key=BASELINES_KEY,
-        Body=body,
-        ContentType="application/json",
-        CacheControl="public, max-age=3600",
-    )
-    s3.clear_cf_cache(landing.DASHBOARD_DISTRIBUTION, [f"/{BASELINES_KEY}"])
+
+    def write(bucket):
+        print(f"Uploading {BASELINES_KEY} to {bucket}")
+        s3.s3.put_object(
+            Bucket=bucket,
+            Key=BASELINES_KEY,
+            Body=body,
+            ContentType="application/json",
+            CacheControl="public, max-age=3600",
+        )
+
+    landing.put_to_dashboards(write)
+    landing.clear_dashboard_caches([f"/{BASELINES_KEY}"])
 
 
 def store_historical_baselines():

@@ -22,7 +22,7 @@ from .config import FALLBACK_FREQUENT_BUS_LINE_IDS, ROWS
 from .delays import CAUSE_FIELDS, SUBWAY_DELAY_LINES, bus_delay_lines
 from .dropped import BUS_TRIP_FIELDS
 
-DASHBOARD_BUCKET = landing.DASHBOARD_BUCKET
+DASHBOARD_BUCKET = landing.BUCKETS[0]
 TRIP_METRICS_KEY = landing.TRIP_METRICS_KEY_JSON
 BASELINES_KEY = "static/landing/baselines.json"
 DELAY_TOTALS_KEY = "static/slowzones/delay_totals.json"

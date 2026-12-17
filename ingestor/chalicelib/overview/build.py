@@ -470,15 +470,19 @@ def to_json(overview: dict, **kwargs) -> str:
 
 def publish(overview: dict):
     body = to_json(overview, separators=(",", ":")).encode("utf-8")
-    print(f"Uploading {OVERVIEW_KEY} to {landing.DASHBOARD_BUCKET}")
-    s3.s3.put_object(
-        Bucket=landing.DASHBOARD_BUCKET,
-        Key=OVERVIEW_KEY,
-        Body=body,
-        ContentType="application/json",
-        CacheControl="public, max-age=3600",
-    )
-    s3.clear_cf_cache(landing.DASHBOARD_DISTRIBUTION, [f"/{OVERVIEW_KEY}"])
+
+    def write(bucket):
+        print(f"Uploading {OVERVIEW_KEY} to {bucket}")
+        s3.s3.put_object(
+            Bucket=bucket,
+            Key=OVERVIEW_KEY,
+            Body=body,
+            ContentType="application/json",
+            CacheControl="public, max-age=3600",
+        )
+
+    landing.put_to_dashboards(write)
+    landing.clear_dashboard_caches([f"/{OVERVIEW_KEY}"])
 
 
 def store_overview():

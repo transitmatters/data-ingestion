@@ -1,5 +1,8 @@
 from datetime import date
 
+import pytest
+from botocore.exceptions import ClientError
+
 from .. import landing
 
 
@@ -44,3 +47,46 @@ def test_lines_are_summed_by_date_not_position():
 
 def test_no_commuter_rail_data():
     assert landing.combine_commuter_rail_weeks([[], []]) == []
+
+
+def _missing(code):
+    return ClientError({"Error": {"Code": code, "Message": "gone"}}, "op")
+
+
+def test_missing_beta_bucket_and_distribution_are_skipped(monkeypatch):
+    monkeypatch.setattr(landing, "BUCKETS", ["prod", "beta"])
+    monkeypatch.setattr(landing, "DISTRIBUTIONS", ["PROD", "BETA"])
+    written, cleared = [], []
+
+    def write(bucket):
+        if bucket == "beta":
+            raise _missing("NoSuchBucket")
+        written.append(bucket)
+
+    def clear(distribution, paths):
+        if distribution == "BETA":
+            raise _missing("NoSuchDistribution")
+        cleared.append(distribution)
+
+    monkeypatch.setattr(landing.s3, "clear_cf_cache", clear)
+    landing.put_to_dashboards(write)
+    landing.clear_dashboard_caches(["/static/landing/*"])
+    assert written == ["prod"]
+    assert cleared == ["PROD"]
+
+
+def test_missing_production_bucket_and_other_errors_still_raise(monkeypatch):
+    monkeypatch.setattr(landing, "BUCKETS", ["prod", "beta"])
+
+    def missing_prod(bucket):
+        raise _missing("NoSuchBucket")
+
+    with pytest.raises(ClientError):
+        landing.put_to_dashboards(missing_prod)
+
+    def denied_beta(bucket):
+        if bucket == "beta":
+            raise _missing("AccessDenied")
+
+    with pytest.raises(ClientError):
+        landing.put_to_dashboards(denied_beta)
