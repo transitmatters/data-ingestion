@@ -148,6 +148,10 @@ def actual_trips_by_line(params: TripsByLineParams):
 def aggregate_actual_trips(actual_trips, agg: Range, start_date: str):
     """Aggregate trips into lines and optionally week/month"""
     flat_data = [entry for sublist in actual_trips for entry in sublist]
+    if not flat_data:
+        # No daily rows anywhere in the range, e.g. a line suspended all week. Periods without
+        # daily rows are dropped below anyway, and an empty frame has no columns to group on.
+        return []
     df = pd.DataFrame(flat_data)
     df_grouped = group_data_by_date_and_branch(df)
     if agg == "weekly":
