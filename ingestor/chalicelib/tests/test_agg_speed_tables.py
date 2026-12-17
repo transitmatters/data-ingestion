@@ -118,6 +118,12 @@ def test_empty_week_is_dropped_not_written_with_line_zero():
     assert all(w["line"] == "line-green" for w in weeks)
 
 
+@pytest.mark.parametrize("agg", ["daily", "weekly", "monthly"])
+def test_range_with_no_daily_rows_aggregates_to_nothing(agg):
+    """A line with no trips all week (Blue Line suspension, Dec 2026) crashed on the missing miles_covered column."""
+    assert agg_speed_tables.aggregate_actual_trips([[], []], agg, "2026-12-14") == []
+
+
 def test_empty_month_is_dropped():
     rows = [
         _row("line-green-b", "2026-08-03", 1.0),
