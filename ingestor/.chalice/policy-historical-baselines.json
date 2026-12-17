@@ -29,16 +29,14 @@
       "Action": ["s3:PutObject"],
       "Effect": "Allow",
       "Resource": [
-        "arn:aws:s3:::dashboard.transitmatters.org/static/landing/baselines.json",
-        "arn:aws:s3:::dashboard-beta.labs.transitmatters.org/static/landing/baselines.json"
+        "arn:aws:s3:::dashboard.transitmatters.org/static/landing/baselines.json"
       ]
     },
     {
       "Action": ["CloudFront:CreateInvalidation"],
       "Effect": "Allow",
       "Resource": [
-        "arn:aws:cloudfront::473352343756:distribution/EH3F0Z8TUZVCQ",
-        "arn:aws:cloudfront::473352343756:distribution/EM5S60UYXLY1R"
+        "arn:aws:cloudfront::473352343756:distribution/EH3F0Z8TUZVCQ"
       ]
     }
   ]
