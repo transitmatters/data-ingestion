@@ -10,15 +10,21 @@ from . import constants, s3
 
 dynamodb = boto3.resource("dynamodb")
 
+# Dashboards to publish to, production first. Beta is down for now. To relaunch it:
+#   1. Uncomment its bucket below and add its CloudFront distribution ID, which changes every
+#      time the beta stack is recreated.
+#   2. Add the beta bucket and distribution ARNs to .chalice/policy-landing-data.json,
+#      policy-overview.json and policy-historical-baselines.json.
+#   3. Do the same in the slow-zones repo, which publishes to the same buckets.
 BUCKETS = [
     "dashboard.transitmatters.org",
-    "dashboard-beta.labs.transitmatters.org",
+    # "dashboard-beta.labs.transitmatters.org",
 ]
 
 DISTRIBUTIONS = [
-    "EH3F0Z8TUZVCQ",
-    "EM5S60UYXLY1R",
-]  # dashboard  # dashboard-beta
+    "EH3F0Z8TUZVCQ",  # dashboard
+    # "<beta distribution ID>",  # dashboard-beta
+]
 
 
 def _for_each_dashboard(targets: list[str], action, missing_code: str):
