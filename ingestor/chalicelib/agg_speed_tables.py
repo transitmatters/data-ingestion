@@ -149,10 +149,16 @@ def aggregate_actual_trips(actual_trips, agg: Range, start_date: str):
     """Aggregate trips into lines and optionally week/month"""
     flat_data = [entry for sublist in actual_trips for entry in sublist]
     if not flat_data:
-        # No daily rows anywhere in the range, e.g. a line suspended all week. Periods without
+        # No daily rows anywhere in the range, e.g. before a line has any data. Periods without
         # daily rows are dropped below anyway, and an empty frame has no columns to group on.
         return []
     df = pd.DataFrame(flat_data)
+    # A day without trip data is stored with count None and no speed fields. If no day in the range
+    # has them (e.g. a line suspended all week), add the columns so those days aggregate like any
+    # other day without data instead of failing on the missing column.
+    for col in ("count", "total_time", "miles_covered"):
+        if col not in df.columns:
+            df[col] = np.nan
     df_grouped = group_data_by_date_and_branch(df)
     if agg == "weekly":
         return group_weekly_data(df_grouped, start_date)

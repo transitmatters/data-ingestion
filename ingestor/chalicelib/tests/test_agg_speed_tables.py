@@ -120,8 +120,16 @@ def test_empty_week_is_dropped_not_written_with_line_zero():
 
 @pytest.mark.parametrize("agg", ["daily", "weekly", "monthly"])
 def test_range_with_no_daily_rows_aggregates_to_nothing(agg):
-    """A line with no trips all week (Blue Line suspension, Dec 2026) crashed on the missing miles_covered column."""
     assert agg_speed_tables.aggregate_actual_trips([[], []], agg, "2026-12-14") == []
+
+
+def test_week_with_no_trips_on_any_day_is_written_as_zero():
+    """Days without trips are stored as count None with no speed fields. With the Blue Line suspended
+    all week (Dec 2026), no row had miles_covered and the weekly update failed on the missing column."""
+    days = pd.date_range("2026-12-14", "2026-12-20").strftime("%Y-%m-%d")
+    suspended = [[{"route": "line-blue", "line": "line-blue", "date": d, "count": None} for d in days]]
+    weeks = agg_speed_tables.aggregate_actual_trips(suspended, "weekly", "2026-12-14")
+    assert weeks == [{"date": "2026-12-14", "line": "line-blue", "count": 0.0, "miles_covered": 0.0, "total_time": 0.0}]
 
 
 def test_empty_month_is_dropped():
